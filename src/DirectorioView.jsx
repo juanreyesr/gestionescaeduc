@@ -12,6 +12,11 @@ import {
 import { buildFacturaText, escapeFacturaHtml } from './lib/factura.js';
 import { formatoQuetzales, parseTarifas, TARIFAS_DEFAULT } from './lib/tarifario.js';
 import MiembrosComisionView from './MiembrosComisionView.jsx';
+import { descargarDirectorioExcel } from './lib/directorioExcel.js';
+import {
+  SUB_SEDES_DEFAULT, SUB_SEDES_SETTING_KEY, claveSubSede, limpiarSubSedes,
+  normalizarSubSede, parseSubSedes, personasDeSubSede,
+} from './lib/subSedes.js';
 import {
   ACTIVITY_SOURCE_OFICIO,
   ACTIVITY_SOURCE_PUBLICACION,
@@ -901,9 +906,133 @@ function ProveedoresSection() {
 // ── SECCIÓN DIRECTORIO (sin cambios) ──────────────────────────────────────────
 // ══════════════════════════════════════════════════════════════════════════════
 
-const PersonaForm = ({ initial, onSave, onClose, saving }) => {
+// ── Gestión de Sub Sedes (lista del directorio) ───────────────────────────────
+function SubSedesManagerModal({ isOpen, onClose, subSedes, personas, onAdd, onRename, onDelete }) {
+  const [nuevo, setNuevo] = useState('');
+  const [editando, setEditando] = useState(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  if (!isOpen) return null;
+
+  const existe = (nombre, excepto) =>
+    subSedes.some(s => s !== excepto && claveSubSede(s) === claveSubSede(nombre));
+
+  const ejecutar = async (fn) => {
+    setSaving(true);
+    try { await fn(); }
+    catch (err) { alert('No se pudo guardar: ' + (err?.message || err)); }
+    setSaving(false);
+  };
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    const nombre = nuevo.trim();
+    if (!nombre) return;
+    if (existe(nombre)) { alert('Esa sub sede ya está en la lista.'); return; }
+    ejecutar(async () => { await onAdd(nombre); setNuevo(''); });
+  };
+
+  const handleRename = (anterior) => {
+    const nombre = editNombre.trim();
+    // Contactos cuyo texto guardado no es exactamente el nuevo nombre (incluye variantes de escritura).
+    const n = personasDeSubSede(personas, anterior).filter(p => p.delegacion !== nombre).length;
+    if (!nombre || (nombre === anterior && n === 0)) { setEditando(null); return; }
+    if (existe(nombre, anterior)) { alert('Esa sub sede ya está en la lista.'); return; }
+    if (n && !window.confirm(`Se guardará "${nombre}" en ${n} contacto(s) del directorio. ¿Continuar?`)) return;
+    ejecutar(async () => { await onRename(anterior, nombre); setEditando(null); });
+  };
+
+  const handleDelete = (nombre) => {
+    const n = personasDeSubSede(personas, nombre).length;
+    const aviso = n
+      ? `\n${n} contacto(s) la tienen asignada: conservarán el nombre, pero ya no aparecerá en la lista para nuevos contactos.`
+      : '';
+    if (!window.confirm(`¿Quitar "${nombre}" de la lista?${aviso}`)) return;
+    ejecutar(() => onDelete(nombre));
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
+        <div className="flex justify-between items-center p-5 border-b">
+          <div>
+            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+              <Building2 size={18} className="text-blue-600"/> Delegaciones y Sub Sedes
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Esta lista aparece al agregar contactos y agrupa el Excel del directorio.
+            </p>
+          </div>
+          <button onClick={onClose}><X size={22} className="text-gray-400 hover:text-red-500"/></button>
+        </div>
+        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          <form onSubmit={handleAdd} className="flex gap-2">
+            <input required className="flex-1 border p-2.5 rounded-lg text-sm"
+              placeholder="Nueva sub sede (ej: Sub Sede Huehuetenango)..."
+              value={nuevo} onChange={e => setNuevo(e.target.value)}/>
+            <button type="submit" disabled={saving || !nuevo.trim()}
+              className="bg-blue-600 text-white px-4 py-2.5 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1 text-sm shrink-0">
+              <Plus size={15}/> Agregar
+            </button>
+          </form>
+          <div className="space-y-1.5">
+            {subSedes.length === 0 && (
+              <p className="text-center text-gray-400 py-6 text-sm">Sin sub sedes. Agrega la primera arriba.</p>
+            )}
+            {subSedes.map(nombre => {
+              const total = personasDeSubSede(personas, nombre).length;
+              return (
+                <div key={nombre} className="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-2.5 border">
+                  <Building2 size={13} className="text-blue-500 shrink-0"/>
+                  {editando === nombre ? (
+                    <input autoFocus value={editNombre} onChange={e => setEditNombre(e.target.value)}
+                      className="flex-1 border p-1.5 rounded text-sm focus:ring-2 focus:ring-blue-300 focus:outline-none"
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') { e.preventDefault(); handleRename(nombre); }
+                        if (e.key === 'Escape') setEditando(null);
+                      }}/>
+                  ) : (
+                    <span className="flex-1 text-sm font-medium text-gray-700">
+                      {nombre} <span className="text-xs text-gray-400 font-normal">({total})</span>
+                    </span>
+                  )}
+                  {editando === nombre ? (
+                    <div className="flex gap-1">
+                      <button onClick={() => handleRename(nombre)} disabled={saving} title="Confirmar"
+                        className="text-blue-500 hover:text-blue-700 p-1"><CheckCircle size={15}/></button>
+                      <button onClick={() => setEditando(null)} title="Cancelar"
+                        className="text-gray-400 hover:text-gray-600 p-1"><X size={15}/></button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-1">
+                      <button onClick={() => { setEditando(nombre); setEditNombre(nombre); }} title="Editar"
+                        className="text-gray-400 hover:text-blue-500 p-1"><Edit3 size={13}/></button>
+                      <button onClick={() => handleDelete(nombre)} disabled={saving} title="Quitar"
+                        className="text-gray-400 hover:text-red-500 p-1 disabled:opacity-40"><Trash2 size={13}/></button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-gray-400 text-center pt-1">
+            Entre paréntesis: contactos asignados · Editar con lápiz · Confirmar con ✓ · Cancelar con Esc
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const PersonaForm = ({ initial, onSave, onClose, saving, subSedes }) => {
   const PERSONA_EMPTY = { nombre:'', cargo:'', email:'', telefono:'', departamento:'', delegacion:'' };
-  const [fd, setFd] = useState(initial || PERSONA_EMPTY);
+  const [fd, setFd] = useState(() => initial
+    ? { ...initial, delegacion: normalizarSubSede(initial.delegacion, subSedes) }
+    : PERSONA_EMPTY);
+  // Un valor antiguo que no está en la lista se conserva como opción para no perderlo.
+  const opcionesSubSede = fd.delegacion && !subSedes.includes(fd.delegacion)
+    ? [...subSedes, fd.delegacion] : subSedes;
   const upd = (k, v) => setFd(p => ({ ...p, [k]: v }));
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(fd); }} className="space-y-4">
@@ -940,8 +1069,11 @@ const PersonaForm = ({ initial, onSave, onClose, saving }) => {
       </div>
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Delegación / Sub Sede</label>
-        <input className="w-full border p-2.5 rounded-lg text-sm" placeholder="Ej: Sub Sede Cobán, Delegación Escuintla..."
-          value={fd.delegacion} onChange={e => upd('delegacion', e.target.value)}/>
+        <select className="w-full border p-2.5 rounded-lg text-sm"
+          value={fd.delegacion || ''} onChange={e => upd('delegacion', e.target.value)}>
+          <option value="">Sin sub sede</option>
+          {opcionesSubSede.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
       </div>
       <div className="flex gap-3 pt-2">
         <button type="button" onClick={onClose} className="flex-1 bg-gray-100 text-gray-700 py-2.5 rounded-lg font-bold">Cancelar</button>
@@ -963,6 +1095,36 @@ function DirectorioSection() {
   const [deleteModal, setDeleteModal] = useState(null);
   const [saving, setSaving] = useState(false);
   const [expandedDept, setExpandedDept] = useState({});
+  const [subSedes, setSubSedes] = useState(SUB_SEDES_DEFAULT);
+  const [showSubSedes, setShowSubSedes] = useState(false);
+
+  useEffect(() => {
+    supabase.from('app_settings').select('value').eq('key', SUB_SEDES_SETTING_KEY).maybeSingle()
+      .then(({ data }) => setSubSedes(parseSubSedes(data?.value)));
+  }, []);
+
+  const guardarSubSedes = async (lista) => {
+    const limpia = limpiarSubSedes(lista).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+    const { error } = await supabase.from('app_settings').upsert(
+      { key: SUB_SEDES_SETTING_KEY, value: JSON.stringify(limpia), updated_at: new Date().toISOString() },
+      { onConflict: 'key' });
+    if (error) throw error;
+    setSubSedes(limpia);
+  };
+
+  const agregarSubSede = (nombre) => guardarSubSedes([...subSedes, nombre]);
+
+  const renombrarSubSede = async (anterior, nombre) => {
+    await guardarSubSedes(subSedes.map(s => (s === anterior ? nombre : s)));
+    const ids = personasDeSubSede(personas, anterior).filter(p => p.delegacion !== nombre).map(p => p.id);
+    if (ids.length) {
+      const { error } = await supabase.from('directorio_personas').update({ delegacion: nombre }).in('id', ids);
+      if (error) throw error;
+      await fetchPersonas();
+    }
+  };
+
+  const quitarSubSede = (nombre) => guardarSubSedes(subSedes.filter(s => s !== nombre));
 
   const fetchPersonas = useCallback(async () => {
     setLoading(true);
@@ -1013,10 +1175,22 @@ function DirectorioSection() {
           <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Users size={20} className="text-blue-600"/> Directorio de Delegaciones y Sub Sedes</h2>
           <p className="text-sm text-gray-500">{personas.length} contactos registrados</p>
         </div>
-        <button onClick={() => { setEditItem(null); setShowModal(true); }}
-          className="bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 flex items-center gap-2 shrink-0">
-          <Plus size={18}/> Agregar persona
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button onClick={() => setShowSubSedes(true)}
+            title="Administrar la lista de Delegaciones y Sub Sedes"
+            className="bg-white border border-blue-200 text-blue-700 px-4 py-2.5 rounded-xl font-bold hover:bg-blue-50 flex items-center gap-2">
+            <Settings size={18}/> Sub sedes
+          </button>
+          <button onClick={() => descargarDirectorioExcel(personas, subSedes)} disabled={personas.length === 0}
+            title="Descarga el directorio completo en Excel, ordenado por sub sede y nombre"
+            className="bg-green-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
+            <Download size={18}/> Descargar Excel
+          </button>
+          <button onClick={() => { setEditItem(null); setShowModal(true); }}
+            className="bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 flex items-center gap-2">
+            <Plus size={18}/> Agregar persona
+          </button>
+        </div>
       </div>
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -1062,7 +1236,7 @@ function DirectorioSection() {
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-gray-800 text-sm">{p.nombre}</p>
                         <p className="text-xs text-blue-600 font-medium">{p.cargo}</p>
-                        {p.delegacion && <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5"><Building2 size={10}/>{p.delegacion}</p>}
+                        {p.delegacion && <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5"><Building2 size={10}/>{normalizarSubSede(p.delegacion, subSedes)}</p>}
                         <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1">
                           {p.email && <a href={`mailto:${p.email}`} className="text-xs text-gray-400 hover:text-blue-600 flex items-center gap-1"><Mail size={10}/>{p.email}</a>}
                           {p.telefono && <span className="text-xs text-gray-400 flex items-center gap-1"><Phone size={10}/>{p.telefono}</span>}
@@ -1085,8 +1259,11 @@ function DirectorioSection() {
       )}
       <Modal isOpen={showModal} onClose={() => { setShowModal(false); setEditItem(null); }}
         title={editItem ? 'Editar persona' : 'Agregar persona al directorio'} size="md">
-        <PersonaForm initial={editItem} onSave={handleSave} onClose={() => { setShowModal(false); setEditItem(null); }} saving={saving}/>
+        <PersonaForm initial={editItem} onSave={handleSave} onClose={() => { setShowModal(false); setEditItem(null); }} saving={saving} subSedes={subSedes}/>
       </Modal>
+      <SubSedesManagerModal isOpen={showSubSedes} onClose={() => setShowSubSedes(false)}
+        subSedes={subSedes} personas={personas}
+        onAdd={agregarSubSede} onRename={renombrarSubSede} onDelete={quitarSubSede}/>
       <Modal isOpen={!!deleteModal} onClose={() => setDeleteModal(null)} title="Eliminar contacto" size="sm">
         <div className="space-y-4">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -1337,7 +1514,7 @@ function ProcedimientosSection() {
       <Modal isOpen={showModal} onClose={() => { setShowModal(false); setEditItem(null); }}
         title={editItem ? 'Editar procedimiento' : 'Nuevo procedimiento'} size="lg">
         <ProcedimientoForm initial={editItem} onSave={handleSave}
-          onClose={() => { setShowModal(false); setEditItem(null); }} saving={saving}/>
+          onClose={() => { setShowModal(false); setEditItem(null); }} saving={saving} subSedes={subSedes}/>
       </Modal>
       <Modal isOpen={!!deleteModal} onClose={() => setDeleteModal(null)} title="Eliminar procedimiento" size="sm">
         <div className="space-y-4">
