@@ -12,6 +12,7 @@ import {
 import { buildFacturaText, escapeFacturaHtml } from './lib/factura.js';
 import { formatoQuetzales, parseTarifas, TARIFAS_DEFAULT } from './lib/tarifario.js';
 import MiembrosComisionView from './MiembrosComisionView.jsx';
+import { descargarDirectorioExcel } from './lib/directorioExcel.js';
 import {
   ACTIVITY_SOURCE_OFICIO,
   ACTIVITY_SOURCE_PUBLICACION,
@@ -1013,10 +1014,17 @@ function DirectorioSection() {
           <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Users size={20} className="text-blue-600"/> Directorio de Delegaciones y Sub Sedes</h2>
           <p className="text-sm text-gray-500">{personas.length} contactos registrados</p>
         </div>
-        <button onClick={() => { setEditItem(null); setShowModal(true); }}
-          className="bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 flex items-center gap-2 shrink-0">
-          <Plus size={18}/> Agregar persona
-        </button>
+        <div className="flex gap-2 shrink-0">
+          <button onClick={() => descargarDirectorioExcel(filtered)} disabled={filtered.length === 0}
+            title="Descarga en Excel ordenado por sub sede y nombre (respeta la búsqueda y el filtro actuales)"
+            className="bg-green-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
+            <Download size={18}/> Descargar Excel
+          </button>
+          <button onClick={() => { setEditItem(null); setShowModal(true); }}
+            className="bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 flex items-center gap-2">
+            <Plus size={18}/> Agregar persona
+          </button>
+        </div>
       </div>
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
