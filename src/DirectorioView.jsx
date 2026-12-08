@@ -935,10 +935,11 @@ function SubSedesManagerModal({ isOpen, onClose, subSedes, personas, onAdd, onRe
 
   const handleRename = (anterior) => {
     const nombre = editNombre.trim();
-    if (!nombre || nombre === anterior) { setEditando(null); return; }
+    // Contactos cuyo texto guardado no es exactamente el nuevo nombre (incluye variantes de escritura).
+    const n = personasDeSubSede(personas, anterior).filter(p => p.delegacion !== nombre).length;
+    if (!nombre || (nombre === anterior && n === 0)) { setEditando(null); return; }
     if (existe(nombre, anterior)) { alert('Esa sub sede ya está en la lista.'); return; }
-    const n = personasDeSubSede(personas, anterior).length;
-    if (n && !window.confirm(`Se cambiará "${anterior}" por "${nombre}" también en ${n} contacto(s) del directorio. ¿Continuar?`)) return;
+    if (n && !window.confirm(`Se guardará "${nombre}" en ${n} contacto(s) del directorio. ¿Continuar?`)) return;
     ejecutar(async () => { await onRename(anterior, nombre); setEditando(null); });
   };
 
@@ -1115,7 +1116,7 @@ function DirectorioSection() {
 
   const renombrarSubSede = async (anterior, nombre) => {
     await guardarSubSedes(subSedes.map(s => (s === anterior ? nombre : s)));
-    const ids = personasDeSubSede(personas, anterior).map(p => p.id);
+    const ids = personasDeSubSede(personas, anterior).filter(p => p.delegacion !== nombre).map(p => p.id);
     if (ids.length) {
       const { error } = await supabase.from('directorio_personas').update({ delegacion: nombre }).in('id', ids);
       if (error) throw error;
