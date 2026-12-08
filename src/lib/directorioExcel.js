@@ -2,10 +2,13 @@
 // (Office Open XML) sin dependencias externas: genera las hojas XML y las
 // empaqueta en un ZIP sin compresión (método "stored").
 
+import { normalizarSubSede } from './subSedes.js';
+
 export const SIN_SUB_SEDE = '(Sin sub sede)';
 
 export const COLUMNAS_DIRECTORIO = [
   { titulo: 'Sub Sede', ancho: 32, valor: p => subSedeDe(p) },
+  { titulo: 'Departamento', ancho: 18, valor: p => limpiar(p.departamento) },
   { titulo: 'Nombre', ancho: 38, valor: p => limpiar(p.nombre) },
   { titulo: 'Cargo', ancho: 30, valor: p => limpiar(p.cargo) },
   { titulo: 'Número de teléfono', ancho: 20, valor: p => limpiar(p.telefono) },
@@ -13,13 +16,13 @@ export const COLUMNAS_DIRECTORIO = [
 ];
 
 const limpiar = v => (v == null ? '' : String(v).trim());
-const subSedeDe = p => limpiar(p.delegacion) || SIN_SUB_SEDE;
+const subSedeDe = p => normalizarSubSede(p.delegacion) || SIN_SUB_SEDE;
 const comparar = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
 
-/** Ordena por sub sede (las vacías al final) y luego por nombre. */
+/** Ordena por sub sede normalizada (las vacías al final) y luego por nombre. */
 export function ordenarDirectorio(personas = []) {
   return [...personas].sort((a, b) => {
-    const sa = limpiar(a.delegacion), sb = limpiar(b.delegacion);
+    const sa = normalizarSubSede(a.delegacion), sb = normalizarSubSede(b.delegacion);
     if (!sa !== !sb) return sa ? -1 : 1;
     return comparar(sa, sb) || comparar(limpiar(a.nombre), limpiar(b.nombre));
   });
@@ -80,7 +83,7 @@ const ARCHIVOS_FIJOS = {
   'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + '<sheets><sheet name="Directorio" sheetId="1" r:id="rId1"/></sheets>'
-    + '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Directorio!$A$1:$E$1</definedName></definedNames>'
+    + '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Directorio!$A$1:$F$1</definedName></definedNames>'
     + '</workbook>',
   'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'

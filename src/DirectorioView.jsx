@@ -13,6 +13,7 @@ import { buildFacturaText, escapeFacturaHtml } from './lib/factura.js';
 import { formatoQuetzales, parseTarifas, TARIFAS_DEFAULT } from './lib/tarifario.js';
 import MiembrosComisionView from './MiembrosComisionView.jsx';
 import { descargarDirectorioExcel } from './lib/directorioExcel.js';
+import { SUB_SEDES, normalizarSubSede } from './lib/subSedes.js';
 import {
   ACTIVITY_SOURCE_OFICIO,
   ACTIVITY_SOURCE_PUBLICACION,
@@ -904,7 +905,12 @@ function ProveedoresSection() {
 
 const PersonaForm = ({ initial, onSave, onClose, saving }) => {
   const PERSONA_EMPTY = { nombre:'', cargo:'', email:'', telefono:'', departamento:'', delegacion:'' };
-  const [fd, setFd] = useState(initial || PERSONA_EMPTY);
+  const [fd, setFd] = useState(() => initial
+    ? { ...initial, delegacion: normalizarSubSede(initial.delegacion) }
+    : PERSONA_EMPTY);
+  // Un valor antiguo que no está en la lista se conserva como opción para no perderlo.
+  const opcionesSubSede = fd.delegacion && !SUB_SEDES.includes(fd.delegacion)
+    ? [...SUB_SEDES, fd.delegacion] : SUB_SEDES;
   const upd = (k, v) => setFd(p => ({ ...p, [k]: v }));
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(fd); }} className="space-y-4">
@@ -941,8 +947,11 @@ const PersonaForm = ({ initial, onSave, onClose, saving }) => {
       </div>
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Delegación / Sub Sede</label>
-        <input className="w-full border p-2.5 rounded-lg text-sm" placeholder="Ej: Sub Sede Cobán, Delegación Escuintla..."
-          value={fd.delegacion} onChange={e => upd('delegacion', e.target.value)}/>
+        <select className="w-full border p-2.5 rounded-lg text-sm"
+          value={fd.delegacion || ''} onChange={e => upd('delegacion', e.target.value)}>
+          <option value="">Sin sub sede</option>
+          {opcionesSubSede.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
       </div>
       <div className="flex gap-3 pt-2">
         <button type="button" onClick={onClose} className="flex-1 bg-gray-100 text-gray-700 py-2.5 rounded-lg font-bold">Cancelar</button>
@@ -1015,8 +1024,8 @@ function DirectorioSection() {
           <p className="text-sm text-gray-500">{personas.length} contactos registrados</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <button onClick={() => descargarDirectorioExcel(filtered)} disabled={filtered.length === 0}
-            title="Descarga en Excel ordenado por sub sede y nombre (respeta la búsqueda y el filtro actuales)"
+          <button onClick={() => descargarDirectorioExcel(personas)} disabled={personas.length === 0}
+            title="Descarga el directorio completo en Excel, ordenado por sub sede y nombre"
             className="bg-green-600 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
             <Download size={18}/> Descargar Excel
           </button>
@@ -1070,7 +1079,7 @@ function DirectorioSection() {
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-gray-800 text-sm">{p.nombre}</p>
                         <p className="text-xs text-blue-600 font-medium">{p.cargo}</p>
-                        {p.delegacion && <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5"><Building2 size={10}/>{p.delegacion}</p>}
+                        {p.delegacion && <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5"><Building2 size={10}/>{normalizarSubSede(p.delegacion)}</p>}
                         <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1">
                           {p.email && <a href={`mailto:${p.email}`} className="text-xs text-gray-400 hover:text-blue-600 flex items-center gap-1"><Mail size={10}/>{p.email}</a>}
                           {p.telefono && <span className="text-xs text-gray-400 flex items-center gap-1"><Phone size={10}/>{p.telefono}</span>}
