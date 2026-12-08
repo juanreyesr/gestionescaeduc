@@ -42,3 +42,8 @@ test('genera un zip válido con las partes del xlsx', () => {
   }
   assert.ok(texto.includes('Sub Sede Cobán'));
 });
+
+test('agrupa según la lista administrada', () => {
+  const filas = filasDirectorio([{ nombre: 'X', delegacion: 'sub sede peten' }], ['Sub Sede Petén']);
+  assert.equal(filas[1][0], 'Sub Sede Petén');
+});

@@ -2,12 +2,12 @@
 // (Office Open XML) sin dependencias externas: genera las hojas XML y las
 // empaqueta en un ZIP sin compresión (método "stored").
 
-import { normalizarSubSede } from './subSedes.js';
+import { normalizarSubSede, SUB_SEDES_DEFAULT } from './subSedes.js';
 
 export const SIN_SUB_SEDE = '(Sin sub sede)';
 
 export const COLUMNAS_DIRECTORIO = [
-  { titulo: 'Sub Sede', ancho: 32, valor: p => subSedeDe(p) },
+  { titulo: 'Sub Sede', ancho: 32, valor: (p, lista) => normalizarSubSede(p.delegacion, lista) || SIN_SUB_SEDE },
   { titulo: 'Departamento', ancho: 18, valor: p => limpiar(p.departamento) },
   { titulo: 'Nombre', ancho: 38, valor: p => limpiar(p.nombre) },
   { titulo: 'Cargo', ancho: 30, valor: p => limpiar(p.cargo) },
@@ -16,23 +16,22 @@ export const COLUMNAS_DIRECTORIO = [
 ];
 
 const limpiar = v => (v == null ? '' : String(v).trim());
-const subSedeDe = p => normalizarSubSede(p.delegacion) || SIN_SUB_SEDE;
 const comparar = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
 
 /** Ordena por sub sede normalizada (las vacías al final) y luego por nombre. */
-export function ordenarDirectorio(personas = []) {
+export function ordenarDirectorio(personas = [], lista = SUB_SEDES_DEFAULT) {
   return [...personas].sort((a, b) => {
-    const sa = normalizarSubSede(a.delegacion), sb = normalizarSubSede(b.delegacion);
+    const sa = normalizarSubSede(a.delegacion, lista), sb = normalizarSubSede(b.delegacion, lista);
     if (!sa !== !sb) return sa ? -1 : 1;
     return comparar(sa, sb) || comparar(limpiar(a.nombre), limpiar(b.nombre));
   });
 }
 
 /** Filas (incluye encabezado) listas para la hoja. */
-export function filasDirectorio(personas = []) {
+export function filasDirectorio(personas = [], lista = SUB_SEDES_DEFAULT) {
   return [
     COLUMNAS_DIRECTORIO.map(c => c.titulo),
-    ...ordenarDirectorio(personas).map(p => COLUMNAS_DIRECTORIO.map(c => c.valor(p))),
+    ...ordenarDirectorio(personas, lista).map(p => COLUMNAS_DIRECTORIO.map(c => c.valor(p, lista))),
   ];
 }
 
@@ -160,17 +159,17 @@ function zipStored(archivos, fecha = new Date()) {
 }
 
 /** Devuelve los bytes del .xlsx del directorio ordenado por sub sede y nombre. */
-export function directorioXlsxBytes(personas = [], fecha = new Date()) {
+export function directorioXlsxBytes(personas = [], fecha = new Date(), lista = SUB_SEDES_DEFAULT) {
   const archivos = Object.entries(ARCHIVOS_FIJOS);
-  archivos.push(['xl/worksheets/sheet1.xml', hojaXml(filasDirectorio(personas))]);
+  archivos.push(['xl/worksheets/sheet1.xml', hojaXml(filasDirectorio(personas, lista))]);
   return zipStored(archivos, fecha);
 }
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** Descarga el archivo en el navegador. */
-export function descargarDirectorioExcel(personas, fecha = new Date()) {
-  const blob = new Blob([directorioXlsxBytes(personas, fecha)], { type: XLSX_MIME });
+export function descargarDirectorioExcel(personas, lista = SUB_SEDES_DEFAULT, fecha = new Date()) {
+  const blob = new Blob([directorioXlsxBytes(personas, fecha, lista)], { type: XLSX_MIME });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const iso = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
