@@ -580,6 +580,7 @@ export const construirBloques = ({
   firmante = {},
   avales = null,
   comparativa = null,
+  alcanceAula = null,
 } = {}) => {
   const { meses, totales } = resumen;
   const tiposTotales = totales.tipos || [];
@@ -620,6 +621,12 @@ export const construirBloques = ({
       categorias: meses.map(mes => ({ etiqueta: capitalizar(MESES[Number(mes.mes.slice(5, 7)) - 1].slice(0, 3)), valores: [mes.enVivo, mes.aula] })),
     });
     bloques.push(bloque(grafica));
+  }
+
+  const alcance = alcanceAula && Number(alcanceAula.total) > 0 ? Number(alcanceAula.total) : 0;
+  if (alcance) {
+    const corte = alcanceAula.fecha ? ` al ${fechaLarga(alcanceAula.fecha)}` : '';
+    bloques.push(bloque(`${tituloSeccion('Alcance de la plataforma de formación continua')}<p style="${P}">Además de las actividades en vivo, CAEDUC pone a disposición del gremio su oferta de capacitación grabada en el Aula Virtual del Colegio, disponible en todo momento y desde cualquier lugar del país. Desde su puesta en marcha y${esc(corte)}, los cursos, conferencias y talleres del Aula Virtual registran ${numero(alcance)} accesos a contenidos de capacitación, lo que amplía de forma sostenida el alcance de la educación continua más allá del aforo y del horario de cada actividad.</p><table style="width:100%;border-collapse:separate;border-spacing:0;margin:2px 0 8px;"><tr><td style="width:37.5%;"></td>${tarjeta(numero(alcance), 'Accesos a capacitaciones en el Aula Virtual', AZUL)}<td style="width:37.5%;"></td></tr></table><p style="margin:0;padding:0 0 16px;font-size:8.5px;line-height:1.5;color:${GRIS};">Cifra acumulada del contador de reproducciones del Aula Virtual. Cuenta accesos a los contenidos, no personas distintas: un mismo agremiado puede acceder a varios cursos o volver a uno.</p>`));
   }
 
   if (tiposTotales.length) {
@@ -704,7 +711,7 @@ export const construirBloques = ({
     }
   }
 
-  bloques.push(bloque(`<p style="${P}">En síntesis, durante el período ${esc(periodo)} CAEDUC llevó a cabo ${plural(totales.actividades, 'actividad', 'actividades')} de educación continua${totales.actividades ? ` —${desgloseModalidades(totales.modalidades)}—` : ''} en beneficio de ${numero(totales.total)} agremiados${avales && (avales.solicitados || avales.aprobados) ? `, y atendió ${plural(avales.solicitados, 'solicitud de aval', 'solicitudes de aval')}, con ${plural(avales.aprobados, 'aval aprobado', 'avales aprobados')}` : ''}, en cumplimiento de su plan de trabajo y de su compromiso con la actualización profesional de los psicólogos colegiados.</p>`, { conSiguiente: true }));
+  bloques.push(bloque(`<p style="${P}">En síntesis, durante el período ${esc(periodo)} CAEDUC llevó a cabo ${plural(totales.actividades, 'actividad', 'actividades')} de educación continua${totales.actividades ? ` —${desgloseModalidades(totales.modalidades)}—` : ''} en beneficio de ${numero(totales.total)} agremiados${alcance ? `, a lo que se suman ${numero(alcance)} accesos acumulados a sus capacitaciones en el Aula Virtual` : ''}${avales && (avales.solicitados || avales.aprobados) ? `, y atendió ${plural(avales.solicitados, 'solicitud de aval', 'solicitudes de aval')}, con ${plural(avales.aprobados, 'aval aprobado', 'avales aprobados')}` : ''}, en cumplimiento de su plan de trabajo y de su compromiso con la actualización profesional de los psicólogos colegiados.</p>`, { conSiguiente: true }));
 
   const institucion = String(firmante.institucion || 'Comisión de Acreditación y Educación Continua, Colegio de Psicólogos de Guatemala')
     .split(',').map(linea => `<div style="font-size:9px;color:#556579;">${esc(linea.trim())}</div>`).join('');
