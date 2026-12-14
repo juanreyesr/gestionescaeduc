@@ -38,6 +38,11 @@ import {
 const TABLA_AJUSTES = 'caeduc_informe_labores_ajustes';
 const SQL = 'supabase/2026_informe_labores.sql';
 const SQL_TIPO = 'supabase/2026_informe_labores_tipo.sql';
+const SQL_ALCANCE = 'supabase/2026_informe_labores_alcance.sql';
+// Clave reservada en la tabla de ajustes para la cifra de alcance escrita a mano.
+const CLAVE_ALCANCE = '__alcance_aula_virtual';
+// Cifra del contador del aula a diciembre de 2026, mientras no se lea en vivo.
+const ALCANCE_INICIAL = 10250;
 
 const hoyISO = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Guatemala', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -86,7 +91,9 @@ const fechaCorta = (fecha = '') => {
 export default function InformeLaboresView({ publicaciones = [], avales = [], membreteUrl, firmante, onPreview, onDownload }) {
   const anio = hoyISO().slice(0, 4);
   const [desde, setDesde] = useState(`${anio}-01-01`);
-  const [hasta, setHasta] = useState(hoyISO());
+  // Por defecto, el año completo: así el informe de cierre cubre hasta el 31 de
+  // diciembre y los avales se comparan con el mismo período del año anterior.
+  const [hasta, setHasta] = useState(`${anio}-12-31`);
   const [fechaInforme, setFechaInforme] = useState(hoyISO());
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState(null);
@@ -95,6 +102,9 @@ export default function InformeLaboresView({ publicaciones = [], avales = [], me
   const [certificadosAnterior, setCertificadosAnterior] = useState(null);
   const [ajustes, setAjustes] = useState({});
   const [generando, setGenerando] = useState('');
+  // Accesos acumulados a las capacitaciones del Aula Virtual (contador de reproducciones).
+  const [alcance, setAlcance] = useState(String(ALCANCE_INICIAL));
+  const [alcanceEnVivo, setAlcanceEnVivo] = useState(false);
 
   const cargar = async () => {
     if (!desde || !hasta || desde > hasta) {
@@ -124,6 +134,11 @@ export default function InformeLaboresView({ publicaciones = [], avales = [], me
     } else {
       setDatosAula({ actividades: data?.actividades || [], certificados: data?.certificados || [] });
     }
+    const guardado = !ajustesResp.error ? (ajustesResp.data || []).find(fila => fila.clave === CLAVE_ALCANCE) : null;
+    const enVivo = !error && data?.reproducciones_total !== undefined && data?.reproducciones_total !== null;
+    setAlcanceEnVivo(enVivo);
+    if (enVivo) setAlcance(String(data.reproducciones_total));
+    else if (guardado?.asistentes) setAlcance(String(guardado.asistentes));
     if (!ajustesResp.error) {
       setAjustes(Object.fromEntries((ajustesResp.data || []).map(fila => [fila.clave, fila])));
     }
@@ -178,7 +193,8 @@ export default function InformeLaboresView({ publicaciones = [], avales = [], me
   const generar = async (modo) => {
     setGenerando(modo);
     try {
-      const bloques = construirBloques({ resumen, avales: resumenAvales, comparativa, desde, hasta, fechaInforme, firmante });
+      const alcanceAula = Number(alcance) > 0 ? { total: Number(alcance), fecha: fechaInforme } : null;
+      const bloques = construirBloques({ resumen, avales: resumenAvales, comparativa, alcanceAula, desde, hasta, fechaInforme, firmante });
       const paginas = paginarEnNavegador(bloques);
       const html = componerPaginas(paginas, { membreteUrl, titulo: `Informe de labores CAEDUC ${etiquetaPeriodo(desde, hasta)}` });
       if (modo === 'vista') onPreview(html);
@@ -233,6 +249,29 @@ export default function InformeLaboresView({ publicaciones = [], avales = [], me
             <Tarjeta valor={resumen.totales.enVivo} etiqueta="Participantes en vivo" tono="border-pink-200 text-caeduc-pink"/>
             <Tarjeta valor={resumen.totales.aula} etiqueta="Certificados Aula Virtual" tono="border-teal-200 text-teal-700"/>
             <Tarjeta valor={resumen.totales.total} etiqueta="Beneficiados" tono="border-blue-200 text-caeduc-blue"/>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-black text-slate-800">Alcance de la plataforma de formación continua</h2>
+            <p className="mt-1 text-sm text-slate-500">Accesos acumulados a los cursos, conferencias y talleres del Aula Virtual (contador de reproducciones del aula, desde su inicio). En el informe aparece como sección propia y en la síntesis. Déjalo en blanco o en 0 para no incluirlo.</p>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <div>
+                <label htmlFor="labores-alcance" className="block text-sm font-extrabold text-slate-700">Accesos a capacitaciones</label>
+                <input
+                  id="labores-alcance"
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={alcance}
+                  onChange={e => setAlcance(e.target.value)}
+                  onBlur={() => { if (!alcanceEnVivo) guardarAjuste(CLAVE_ALCANCE, { asistentes: Number(alcance) > 0 ? Math.round(Number(alcance)) : null }); }}
+                  className={inputClass.replace('w-full', 'w-48')}
+                />
+              </div>
+              <p className="pb-2 text-xs text-slate-500">{alcanceEnVivo
+                ? 'Cifra leída en vivo del Aula Virtual. Si la cambias, el cambio solo se usa en este informe.'
+                : `Cifra escrita a mano (se guarda para la próxima vez). Para leerla en vivo del aula, ejecuta ${SQL_ALCANCE} en Supabase.`}</p>
+            </div>
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

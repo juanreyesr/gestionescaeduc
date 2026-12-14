@@ -233,3 +233,14 @@ test('los avales aprobados del año anterior salen del total de su informe', asy
   const html = construirBloques({ resumen, comparativa: c, desde: '2026-01-01', hasta: '2026-11-25', fechaInforme: '2026-11-25' }).map(b => b.html).join('');
   assert.match(html, /frente a los 32 otorgados de febrero a diciembre de 2025/);
 });
+
+test('el alcance del Aula Virtual aparece como sección y en la síntesis', () => {
+  const resumen = resumirPorMes({ actividades: [], certificados: [], desde: '2026-01-01', hasta: '2026-12-31' });
+  const html = construirBloques({ resumen, alcanceAula: { total: 10250, fecha: '2026-12-14' }, desde: '2026-01-01', hasta: '2026-12-31', fechaInforme: '2026-12-14' }).map(b => b.html).join('');
+  assert.match(html, /Alcance de la plataforma de formación continua/);
+  assert.match(html, /10[,.\s]?250 accesos a contenidos de capacitación/);
+  assert.match(html, /al 14 de diciembre de 2026/);
+  assert.match(html, /se suman 10[,.\s]?250 accesos acumulados/);
+  const sin = construirBloques({ resumen, alcanceAula: { total: 0 }, desde: '2026-01-01', hasta: '2026-12-31', fechaInforme: '2026-12-14' }).map(b => b.html).join('');
+  assert.doesNotMatch(sin, /Alcance de la plataforma/);
+});
